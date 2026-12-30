@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 560 368">
+ <defs>
+  <linearGradient id="plastic" x2=".13" y2="1"><stop stop-color="#494b68"/><stop offset=".1" stop-color="#292c46"/><stop offset="1" stop-color="#171a2e"/></linearGradient>
+  <linearGradient id="metal" x2=".6" y2=".9"><stop stop-color="#fff7de"/><stop offset="1" stop-color="#868398"/></linearGradient>
+  <pattern id="rib" width="5" height="5" patternUnits="userSpaceOnUse"><rect width="2" height="5" fill="#444963"/></pattern>
+  <pattern id="grid" width="6" height="6" patternUnits="userSpaceOnUse"><circle cx="3" cy="3" r="1" fill="#12162d" opacity=".18"/></pattern>
+  <g id="screw">
+   <circle r="9" fill="#121226"/><circle r="6" fill="url(#metal)"/>
+   <path d="M-4 0h8M0-4v8" stroke="#303145" stroke-width="2" transform="rotate(33)"/>
+  </g>
+  <g id="wheel">
+   <circle r="35" fill="#14192d" stroke="#68647b" stroke-width="2"/>
+   <circle r="29" stroke="#fff0cf" fill="#0d1123" stroke-width="7"/>
+   <circle r="24" stroke="#fff0cf" fill="none" stroke-width="9" stroke-dasharray="6 19.13"/>
+  </g>
+  <clipPath id="sticker"><rect x="40" y="40" width="480" height="222" rx="17"/></clipPath>
+ </defs>
+ <rect x="4" y="11" width="552" height="353" rx="25" fill="#070b1a" stroke="#030815" stroke-width="6"/>
+ <rect x="4" y="4" width="552" height="348" rx="23" fill="url(#plastic)" stroke="#767893" stroke-width="3"/>
+ <rect x="13" y="13" width="534" height="329" rx="18" fill="none" stroke="#131528" stroke-width="3"/>
+ <rect x="26" y="25" width="508" height="252" rx="23" fill="url(#rib)" stroke="#101326" stroke-width="2"/>
+ <g clip-path="url(#sticker)">
+  <rect x="40" y="40" width="480" height="222" fill="#f6e8c8"/>
+  <path fill="#ffb43f" d="M40 112H520V262H40z"/>
+  <path fill="#ff644e" d="M40 155H520V262H40z"/>
+  <path fill="#bc407d" d="M40 189H520V262H40z"/>
+  <path fill="#5e4d9c" d="M40 213H520V262H40z"/>
+  <path fill="#252540" d="M40 237H520V262H40z"/>
+  <path d="M240 262L398 112h24L265 262zm46 0L444 112h10L297 262zm30 0L474 112h6L323 262z" fill="#ffe6b5" opacity=".7"/>
+  <rect width="560" height="270" fill="url(#grid)" opacity=".45"/>
+ </g>
+ <g font-family="Arial,sans-serif" font-weight="900" fill="#1a1b33">
+  <rect x="57" y="54" width="46" height="44" rx="6" fill="#202238"/>
+  <text x="80" y="87" font-size="32" text-anchor="middle" fill="#fff1d0">A</text>
+  <path d="M118 96H414M118 74H414" stroke="#22203a" opacity=".42"/>
+  <g transform="rotate(-4 262 79) skewX(-9)"><text x="160" y="91" font-size="46" font-style="italic" letter-spacing="-2">90-е + 00-е</text></g>
+  <text x="491" y="84" font-size="31" text-anchor="end">57</text>
+  <text x="492" y="97" font-size="10" letter-spacing="1" text-anchor="end">STEREO</text>
+ </g>
+ <rect x="103" y="128" width="354" height="105" rx="51" fill="#141326" stroke="#ffe2b2" stroke-width="5"/>
+ <rect x="115" y="138" width="330" height="85" rx="42" fill="#29273c"/>
+ <rect x="205" y="152" width="150" height="53" rx="8" fill="#101528" stroke="#616073" stroke-width="2"/>
+ <path d="M208 155h144v47H208z" fill="#5c5666"/>
+ <path d="M208 155h47q7 23 0 47h-47zM352 155h-20q-8 23 0 47h20z" fill="#291d29"/>
+ <path stroke="#fff1d4" stroke-dasharray="2 8" stroke-width="9" d="M219 162h119"/>
+ <path d="M208 202h144" stroke="#f0dbac" stroke-width="2"/>
+ <use href="#wheel" x="158" y="180"/><use href="#wheel" x="402" y="180"/>
+ <path d="M98 350l21-59h322l21 59" fill="#303249" stroke="#10142a" stroke-width="4"/>
+ <path d="M108 348l17-51h310l17 51" fill="url(#rib)" stroke="#55576c" stroke-width="2"/>
+ <g fill="#0c0e21" stroke="#626377" stroke-width="2"><circle cx="162" cy="327" r="12"/><circle cx="398" cy="327" r="12"/><circle cx="215" cy="318" r="10"/><circle cx="345" cy="318" r="10"/></g>
+ <use href="#screw" x="28" y="27"/><use href="#screw" x="532" y="27"/><use href="#screw" x="28" y="327"/><use href="#screw" x="532" y="327"/><use href="#screw" x="280" y="315"/>
+</svg>
