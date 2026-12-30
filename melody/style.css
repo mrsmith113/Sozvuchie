@@ -132,6 +132,7 @@ input{display:block;border-radius:15px;width:100%;margin-top:.5em;padding:.72em;
 .steps span.here{color:var(--gold)}
 .actions,.transport,.durations,.awards,.song{gap:clamp(6px,1.2vw,20px);justify-content:center;flex-wrap:wrap}
 .actions button,.song button{white-space:nowrap}
+.answer input[type=range]{width:min(100%,940px);height:44px;margin:-6px 0;padding:0;border:0;background:transparent;accent-color:var(--gold);cursor:pointer;touch-action:pan-y}
 .answer h2{font-size:clamp(29px,min(5vw,8vh),86px)}
 .answer p{font-size:1.35em;margin-top:.25em;color:var(--muted)}
 .song #time{color:var(--muted);font-size:var(--small)}

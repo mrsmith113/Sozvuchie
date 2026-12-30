@@ -106,7 +106,12 @@ const Deck = (() => {
     await Promise.all([ready,song.play()])
   }
 
-  return {wake,check,stop,clear,hint,prepareSong,play,pause:()=>song.pause(),
+  function seek(seconds) {
+    if (url && Number.isFinite(song.duration) && Number.isFinite(seconds))
+      song.currentTime=Math.max(0,Math.min(seconds,song.duration))
+  }
+
+  return {seek,wake,check,stop,clear,hint,prepareSong,play,pause:()=>song.pause(),
     time:()=>ctx ? ctx.currentTime-started : 0, fullTime:()=>song.currentTime,
     duration:()=>song.duration || 0}
 })()
