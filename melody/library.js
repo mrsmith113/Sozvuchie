@@ -1,8 +1,9 @@
 // The private pack uses only uncompressed, numbered files. Nothing is extracted to disk.
 const Library = (() => {
+  const rules=typeof module!=='undefined' ? require('./game.js') : Game
   const decoder = new TextDecoder()
   const MB = 1024*1024
-  const invalid = () => new Error('Комплект повреждён или не подходит. Выберите исходный ZIP игры.')
+  const invalid = () => new Error('Подборка повреждена или не подходит для этой игры.')
   const nameOf = (folder,n) => folder+'/'+String(n).padStart(2,'0')+'.mp3'
   async function digest(bytes) {
     const hash = await crypto.subtle.digest('SHA-256',bytes)
@@ -49,13 +50,19 @@ const Library = (() => {
     const catalog=await (await member('catalog.json',65536)).arrayBuffer()
     const id=await digest(catalog)
     if (id!==decoder.decode(end.buffer.slice(22))) throw invalid()
+    const result=await catalogOf(catalog,count,member,id)
+    if (p!==length || next!==offset) throw invalid()
+    return result
+  }
+
+  async function catalogOf(catalog,count,member,id) {
     const {version,tracks}=JSON.parse(decoder.decode(catalog))
     if (version!==1 || !Array.isArray(tracks) || tracks.length*2+1!==count) throw invalid()
     const files=[]
     const originals=new Set()
     for (const [i,t] of tracks.entries()) {
       const expected=count===7 ? [1,2,6][i] : i+1
-      if (t.id!==expected || t.seconds!==15 || t.price!==Game.price(i) ||
+      if (t.id!==expected || t.seconds!==15 || t.price!==rules.price(i) ||
           !Number.isFinite(t.gain) || t.gain<=0 || t.gain>1 ||
           [t.title,t.artist,t.category].some(v=>typeof v!=='string'||!v.trim()||v.length>120) ||
           t.category!==tracks[i>=50?50:i-i%5].category || originals.has(t.full.sha256)) {
@@ -64,14 +71,15 @@ const Library = (() => {
       originals.add(t.full.sha256)
       for (const kind of ['full','hints']) {
         const info=t[kind], name=nameOf(kind,t.id)
-        if (info.name!==name) throw invalid()
-        const blob=await member(name,kind==='full'?32*MB:2*MB)
-        if (blob.size!==info.size) throw Error('Неполный файл № '+t.id+'.')
-        files.push({blob,name,id:t.id,hash:info.sha256})
+        const max=kind==='full'?32*MB:2*MB
+        if (!/^[a-f0-9]{64}$/.test(info.sha256) || !Number.isSafeInteger(info.size) ||
+            info.size<1 || info.size>max || (member && info.name!==name)) throw invalid()
+        const blob=member ? await member(name,max) : null
+        if (blob && blob.size!==info.size) throw Error('Неполный файл № '+t.id+'.')
+        files.push({blob,name,id:t.id,hash:info.sha256,size:info.size})
       }
     }
-    if (p!==length || next!==offset) throw invalid()
-    return {pack:{id,tracks},files}
+    return {pack:{id:id || await digest(catalog),tracks},files}
   }
 
   let db
@@ -85,7 +93,6 @@ const Library = (() => {
   }
   const get=key=>transaction('readonly',s=>s.get(key))
   const write=fn=>transaction('readwrite',fn)
-  const drop=prefix=>write(s=>s.delete(IDBKeyRange.bound(prefix+'/',prefix+'/\uffff')))
 
   async function init() {
     db=await new Promise((resolve,reject)=>{
@@ -94,40 +101,105 @@ const Library = (() => {
       request.onsuccess=()=>resolve(request.result)
       request.onerror=()=>reject(request.error)
     })
-    return get('active')
+    return exclusive(recover)
   }
 
-  async function stage(file,progress) {
-    const {pack,files}=await inspect(file)
+  function exclusive(run) {
+    return navigator.locks ? navigator.locks.request('melody-pack',run) : run()
+  }
+
+  // A killed tab cannot run its error handler. Keep exactly the committed audio.
+  async function recover() {
+    const active=await get('active')
+    if (navigator.locks) {
+      const keep=entries(active).paths
+      const keys=await transaction('readonly',store=>store.getAllKeys())
+      const stale=keys.filter(k=>k!=='active' && !keep.has(k))
+      if (stale.length) await write(store=>{ for (const key of stale) store.delete(key) })
+    }
+    return active
+  }
+
+  // Older imports use slot numbers. New packs share immutable content keys.
+  function stored(pack,t,kind) {
+    return pack.prefix ? pack.prefix+'/'+nameOf(kind,t.id) : 'media/'+t[kind].sha256
+  }
+  function entries(pack) {
+    // Several legacy slots can have identical audio under distinct paths.
+    const byHash=new Map(), paths=new Set()
+    for (const t of pack?.tracks || []) {
+      for (const kind of ['full','hints']) {
+        const path=stored(pack,t,kind)
+        paths.add(path)
+        byHash.set(t[kind].sha256,path)
+      }
+    }
+    return {byHash,paths}
+  }
+
+  async function fetchPart(key,path,signal,limit) {
+    const timeout=AbortSignal.timeout(45000)
+    const res=await fetch('https://audio.elektromah.ru/melody/v1/'+path,{
+      headers:{Authorization:'Bearer '+key},cache:'no-store',credentials:'omit',
+      redirect:'error',referrerPolicy:'no-referrer',signal:AbortSignal.any([signal,timeout])
+    })
+    if (res.status===401 || res.status===403) throw new DOMException('Проверьте ключ библиотеки.','NotAllowedError')
+    if (!res.ok || Number(res.headers.get('Content-Length'))>limit) throw Error('Не удалось загрузить подборку.')
+    const bytes=await res.arrayBuffer()
+    if (bytes.byteLength>limit) throw invalid()
+    return bytes
+  }
+
+  async function stage(file,progress,{key,signal}) {
+    const remote=(path,size)=>fetchPart(key,path,signal,size)
+    const {pack,files}=file ? await inspect(file) : await catalogOf(await remote('deal',65536),115)
+    const previous=entries(await recover())
+    const next=entries(pack)
     const storage=await navigator.storage?.estimate?.().catch(()=>null)
-    if (storage && storage.quota-storage.usage < file.size+MB*2)
+    const required=files.reduce((n,f)=>n+(previous.paths.has(next.byHash.get(f.hash))?0:f.size),0)
+    if (storage && storage.quota-storage.usage < required+MB*2)
       throw Error('Недостаточно места. Освободите место в хранилище браузера.')
-    const previous=await get('active')
-    const prefix=crypto.randomUUID()
-    pack.prefix=prefix
+    const staged=[]
     try {
       for (const [i,f] of files.entries()) {
-        const bytes=await f.blob.arrayBuffer()
-        if (await digest(bytes)!==f.hash) throw Error('Повреждена запись № '+f.id+'.')
-        await write(s=>s.put(bytes,prefix+'/'+f.name))
+        signal?.throwIfAborted()
+        const target=next.byHash.get(f.hash), existing=previous.byHash.get(f.hash)
+        const cached=!file && existing && await get(existing)
+        const reuse=cached && cached.byteLength===f.size && await digest(cached)===f.hash
+        if (!reuse || target!==existing) {
+          let bytes=cached
+          if (!reuse) {
+            bytes=f.blob ? await f.blob.arrayBuffer() : await remote('media/'+f.hash,f.size)
+            if (bytes.byteLength!==f.size || await digest(bytes)!==f.hash)
+              throw Error('Повреждена запись № '+f.id+'.')
+          }
+          await write(s=>s.put(bytes,target))
+          if (!previous.paths.has(target)) staged.push(target)
+        }
         progress(i+1,files.length)
       }
-      await write(s=>s.put(pack,'active'))
+      signal?.throwIfAborted()
+      await write(s=>{
+        for (const path of previous.paths) if (!next.paths.has(path)) s.delete(path)
+        return s.put(pack,'active')
+      })
     } catch (e) {
-      await drop(prefix).catch(()=>{})
+      if (staged.length) await write(s=>{ for(const path of staged) s.delete(path) }).catch(()=>{})
       throw e
     }
-    if (previous) await drop(previous.prefix).catch(()=>{})
     return pack
   }
-  function load(file,progress) {
-    return navigator.locks ? navigator.locks.request('melody-pack',()=>stage(file,progress)) : stage(file,progress)
+
+  function load(file,progress,options={}) {
+    return exclusive(()=>stage(file,progress,options))
   }
 
   async function read(pack,t,kind) {
-    const data=await get(pack.prefix+'/'+nameOf(kind,t.id))
-    if (!data) throw Error('Файл недоступен. Повторите импорт комплекта.')
+    const data=await get(stored(pack,t,kind))
+    if (!data) throw Error('Файл недоступен. Повторите загрузку.')
     return data
   }
-  return {init,load,read}
+  return {init,load,read,inspect,digest}
 })()
+
+if (typeof module!=='undefined') module.exports=Library

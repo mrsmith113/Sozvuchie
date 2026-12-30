@@ -1,0 +1,25 @@
+[Unit]
+Description=Private melody library
+After=network.target
+
+[Service]
+User=melody
+Group=melody
+ExecStart=/usr/bin/node /opt/melody/current/.github/melody-api/server.cjs
+Restart=on-failure
+RestartSec=15
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateDevices=yes
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_INET AF_UNIX
+IPAddressDeny=any
+IPAddressAllow=localhost
+MemoryMax=240M
+TasksMax=32
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

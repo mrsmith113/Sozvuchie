@@ -4,6 +4,7 @@ on:
     paths:
       - 'melody/**'
       - '.github/melody.test.cjs'
+      - '.github/melody-api/**'
       - '.github/workflows/melody.yml'
 permissions:
   contents: read
@@ -18,4 +19,4 @@ jobs:
           persist-credentials: false
       - run: |
           for file in melody/*.js; do node --check "$file"; done
-          node --test .github/melody.test.cjs
+          node --test .github/melody.test.cjs .github/melody-api/server.test.cjs
