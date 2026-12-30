@@ -227,12 +227,18 @@ function animate() {
   } else if (view==='answer') {
     seconds=Deck.duration()
     position=Deck.fullTime()
+    meter.disabled=!fullReady || !Number.isFinite(seconds) || seconds<=0
+    if (meter.disabled) seconds=0
+    else {
+      if (Number(meter.max)!==seconds) meter.max=seconds
+      meter.value=position
+    }
     text=time(position)+' / '+time(seconds)
   } else {
     position=phase==='playing'?Deck.time():offset
     text=Math.ceil(Math.max(0,seconds-position))+' с'
   }
-  meter.style.setProperty('--fraction',Math.max(0,Math.min(1,position/(seconds||1))))
+  if (view!=='answer') meter.style.setProperty('--fraction',Math.max(0,Math.min(1,position/(seconds||1))))
   $('time').textContent=seconds ? text : '—:—'
   if (['playing','thinking','song'].includes(phase)) frame=requestAnimationFrame(animate)
 }
@@ -328,9 +334,14 @@ function renderAnswer() {
   const song=fullReady ? button('song',icon(phase==='song'?'pause':'play')+label,'primary')+
     tool('silence','stop','Остановить песню') : phase==='failed'?button('reload','Повторить загрузку','soft'):'<span>Открываем запись…</span>'
   show('answer','<section class="center answer">'+cardHead()+'<div><h2>'+esc(t.title)+'</h2><p>'+esc(t.artist)+'</p></div>'+
-    '<div class="song">'+song+'<span id="time"></span></div>'+meter()+
+    '<div class="song">'+song+'<span id="time"></span></div>'+
+    '<input id="meter" type="range" min="0" step="any" value="0" aria-label="Позиция в песне" disabled>'+
     '<div class="award-label">Кто угадал?</div><div class="awards">'+buttons+button('award:-1','Никто','soft')+'</div></section>',
     header('Ответ'),'<span class="tag">'+modeName()+'</span>')
+  $('meter').oninput=e=>{
+    Deck.seek(e.target.valueAsNumber)
+    animate()
+  }
   animate()
 }
 async function answer() {
