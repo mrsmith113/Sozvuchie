@@ -17,10 +17,10 @@ const Game = (() => {
       throw Error('Названия команд должны отличаться. В каждом от 1 до 18 символов.')
     }
     const order = []
-    for (let pos = 0; pos < pack.tracks.length; pos += 5) {
-      const group = pack.tracks.slice(pos, pos === 50 ? 57 : pos + 5).map(t => t.id)
-      order.push(...(role === 'host' ? group : shuffled(group, random)))
-      if (pos === 50) break
+    for (let i = 0; i < pack.tracks.length && i <= 50; i += 5) {
+      const category = pack.tracks[i].category
+      const ids = pack.tracks.filter(t => t.category === category).map(t => t.id)
+      order.push(...shuffled(ids,random).slice(0,i === 50 ? 7 : 5))
     }
     return {pack:pack.id, role, teams, order, results:[], screen:'board', current:null, step:0}
   }
@@ -76,7 +76,7 @@ const Game = (() => {
       if (s.order.length !== state.order.length || new Set(s.order).size !== s.order.length ||
           s.order.some((id,i) => {
             const t = pack.tracks.find(t => t.id === id)
-            return !t || (s.role === 'host' ? t.id !== pack.tracks[i].id : t.category !== pack.tracks[i].category)
+            return !t || t.category !== pack.tracks[i].category
           })) return null
       state.order = s.order
       for (const r of s.results) {

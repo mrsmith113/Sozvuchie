@@ -70,7 +70,7 @@ h2{font-size:clamp(28px,min(4.6vw,7.2vh),88px);overflow-wrap:anywhere}
 .base{flex-wrap:wrap;color:var(--muted);border-top:1px solid var(--line);padding-top:1.5vh;min-height:45px;font-size:var(--small)}
 .link{min-height:44px;padding:0;color:var(--mint);font-weight:600}
 #offline{display:inline-flex;gap:.6em;align-items:center}
-#offline:before{content:"";width:.5em;height:.5em;background:currentColor;border-radius:50%}
+#offline:not(:empty):before{content:"";width:.5em;height:.5em;background:currentColor;border-radius:50%}
 .art{position:relative;aspect-ratio:1.25;display:grid;place-items:center;min-width:0}
 .art:before{content:"";position:absolute;inset:-42% -34%;background:radial-gradient(closest-side,#44408788,transparent),radial-gradient(#6866a052 1px,transparent 1.5px) center/12px 12px;mask-image:radial-gradient(ellipse,#000 25%,transparent 72%)}
 .art img{width:96%;transform:rotate(-12deg) translate(4%,5%);filter:drop-shadow(0 3vw 2vw #060616aa);z-index:1}

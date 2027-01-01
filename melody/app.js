@@ -9,7 +9,8 @@ function invitation() {
   return validKey(value)?value:''
 }
 let access=invitation(), loading
-const saveKey='melody.cassette.party1'
+let cached
+const saveKey=()=>pack?.stream?'melody.cassette.online':'melody.cassette.party1'
 const lengths=[3,7,15]
 const paths={
  home:'M3 11l9-8 9 8v10h-6v-7H9v7H3z',
@@ -35,7 +36,7 @@ const labelRole=mode=>mode==='host'?'Ведущий':'Участник'
 const pad=n=>String(n).padStart(2,'0')
 const time=n=>Math.floor(n/60)+':'+pad(Math.floor(n%60))
 const clock=()=>performance.now()
-const levelName=n=>['Первый раунд','Второй раунд','Суперигра'][n]
+const levelName=n=>['Первый раунд','Второй раунд','Супер-блиц'][n]
 const brand=logo+'<span>МЕЛОТЕКА</span>'
 let pack, state, view, role, teams, sessionSaved=true, offline=false, noticeTimer, audioSession=0, songAttempt=0
 let phase='idle', remaining=10, offset=0, endAt=0, timer, frame, fullReady=false
@@ -44,7 +45,7 @@ const track=()=>pack.tracks.find(t=>t.id===state.order[state.current])
 const scores=()=>Game.scores(state)
 const turn=()=>Game.turn(state)
 const round=()=>Game.round(state)
-const deckName=()=>pack?.tracks.length===3?'Проба · 3 песни':'57 песен'
+const deckName=()=>pack?.tracks.length===3?'Проба · 3 песни':'В библиотеке · '+pack.tracks.length
 const modeName=()=>labelRole(state.role)
 function notice(message) {
   $('toast').textContent=message
@@ -54,8 +55,8 @@ function notice(message) {
 }
 function save() {
   try {
-    if (state) localStorage.setItem(saveKey,JSON.stringify(state))
-    else localStorage.removeItem(saveKey)
+    if (state) localStorage.setItem(saveKey(),JSON.stringify(state))
+    else localStorage.removeItem(saveKey())
     sessionSaved=true
   } catch { sessionSaved=false }
   $('save-warning').hidden=sessionSaved
@@ -75,25 +76,42 @@ function dialog(title,body,action='',label='') {
   modal.showModal()
 }
 function updateOffline() {
-  if ($('offline')) $('offline').textContent=offline?(pack?'Можно играть офлайн':'Сайт сохранён'):location.protocol==='file:'?'Локальная версия':'Онлайн'
+  if ($('offline')) $('offline').textContent=pack?.stream?'Игра онлайн':
+    offline&&cached?'Можно играть офлайн':location.protocol==='file:'?'Локальная версия':''
+}
+function selectPack(next) {
+  pack=next
+  state=null
+  if (pack) {
+    try { state=Game.restore(pack,localStorage.getItem(saveKey())) }
+    catch { sessionSaved=false; $('save-warning').hidden=false }
+  }
+  home()
+}
+function choose(online) {
+  if (!online && cached) return selectPack(cached)
+  if (access) prepare(null,online)
+  else connect(online)
 }
 function home() {
   resetSound()
-  const action=access?'refresh':'connect'
-  const subtitle=access?'Загрузка прервана. Ключ действует в этой вкладке.':'Откройте личную ссылку или введите ключ библиотеки.'
-  const explain=pack?'':'<p class="sub">'+subtitle+'</p>'
+  const local=location.protocol==='file:'
+  const choices=button('online','<span>Играть онлайн<small>Музыка по запросу</small></span>'+icon('next'),'mode host')+
+    button('offline','<span>Играть офлайн<small>'+(cached?'Уже на устройстве':'Скачать всё · ≈1 ГБ')+'</small></span>'+icon('next'),'mode player')
   const roles=[['host','Вы ведёте игру'],['player','Игра ведёт сама']].map(([k,desc])=>
     button('mode:'+k,icon(k)+'<span>'+labelRole(k)+'<small>'+desc+'</small></span>'+icon('next'),'mode '+k)).join('')
   const main=state ? button('resume',icon('play')+'Продолжить игру','primary big')+
-      button('new','Новая игра','soft big') : pack ? roles :
-      button(action,icon('play')+(access?'Повторить':'Моя библиотека'),'primary big')+
-      button('file',icon('upload')+'Открыть ZIP','soft big')
-  const bundle=pack ? button('replace',icon('check')+deckName()+' · Сменить комплект','link')+
-    (!state ? button(action,access?'Перемешать':'Подключить библиотеку','link'):'') :
-    button('help','Как играть?','link')
+      button('new','Новая игра','soft big') : pack ? roles : local ?
+      button('file',icon('upload')+'Открыть ZIP','primary big') : choices
+  let bundle=local?'':pack?button('choices','Сменить режим','link'):button('file',icon('upload')+'Открыть ZIP','link')
+  if (!pack) bundle+=button('help','Как играть?','link')
+  if (pack && !pack.stream) {
+    bundle+=button('replace',deckName()+' · Сменить комплект','link')
+    if (!state && !local) bundle+=button('refresh','Обновить библиотеку','link')
+  }
   show('home','<div class="hero"><div class="copy"><div class="eyebrow">'+
-    (state?modeName()+' · Сыграно '+state.results.length+' из '+state.order.length:'Музыкальная игра')+
-    '</div><h1>Угадай<br><em>мелодию</em></h1>'+explain+
+    (state?modeName()+' · Сыграно '+state.results.length+' из '+state.order.length:pack && pack.tracks.length>=57?'2 раунда и супер-блиц':'Музыкальная игра')+
+    '</div><h1>Угадай<br><em>мелодию</em></h1>'+
     '<div class="modes">'+main+'</div></div><div class="art" aria-hidden="true"><div class="disc"></div>'+
     '<img src="cassette.svg" alt=""><div class="streak"></div></div></div>'+
     '<div class="base">'+bundle+'<span id="offline"></span></div>',
@@ -101,40 +119,38 @@ function home() {
   updateOffline()
 }
 function rules() {
-  dialog('Как играть','<p>По личной ссылке игра сама загрузит 57 песен. Пока эта вкладка открыта, новая игра получает свежую подборку. Без сети доступна последняя загруженная партия. Можно также выбрать Melody-57.zip.</p><p>Подготовьте комплект до трансляции. Отключите уведомления и включите повтор экрана и звук на ТВ. Для широкого табло поверните телефон.</p>'+
+  dialog('Как играть','<p>Онлайн загружается только выбранная музыка. Для игры без сети заранее скачайте библиотеку по Wi-Fi или откройте ZIP. Выберите роль и нажмите «Создать игру». Телефон перемешает песни даже без сети. В двух раундах по 25 карточек, в супер-блице ещё 7.</p><p>Подготовьте комплект до трансляции. Отключите уведомления и включите повтор экрана и звук на ТВ. Для широкого табло поверните телефон.</p>'+
     '<p><b>Ведущий</b> сам запускает фрагменты и открывает ответы. <b>Участник</b> играет со всеми. Игра перемешивает карточки, проигрывает 3, 7 и 15 секунд и даёт по 10 секунд на обсуждение.</p>'+
     '<p>«Ещё» включает следующий фрагмент, «Ответили» показывает разгадку. Первой отвечает команда, выбравшая песню. Назовите её вслух. При ошибке очередь переходит по кругу. До раскрытия у каждой команды одна попытка.</p>'+
-    '<p>После раскрытия отметьте первую угадавшую команду или «Никто». Право выбора переходит по кругу. В суперигре 7 песен по 500 очков. При равном счёте победа общая.</p>')
+    '<p>После раскрытия отметьте первую угадавшую команду или «Никто». Право выбора переходит по кругу. В супер-блице 7 песен по 500 очков. При равном счёте победа общая.</p>')
 }
 function importFile() {
   $('file').value=''
   $('file').click()
 }
-function connect() {
+function connect(online=false) {
   dialog('Моя библиотека','<p>Введите личный ключ до подключения телевизора. Он действует в этой вкладке.</p>'+
-    '<input id="access" type="password" autocomplete="off" spellcheck="false" aria-label="Ключ библиотеки" placeholder="Ключ библиотеки">','authorize','Подключить')
+    '<input id="access" type="password" autocomplete="off" spellcheck="false" aria-label="Ключ библиотеки" placeholder="Ключ библиотеки">',online?'authorize:online':'authorize:offline','Подключить')
   $('access').focus()
 }
 $('file').onchange=()=>{
   const file=$('file').files[0]
   if (file) prepare(file)
 }
-async function prepare(file=null) {
+async function prepare(file=null,online=false) {
   if (loading) return
   loading=new AbortController()
   const signal=loading.signal
   show('import','<section class="center"><div class="eyebrow">'+(file?'С устройства':'Моя библиотека')+
-    '</div><h2>Загрузка песен</h2><progress id="load" max="100" value="0"></progress>'+
+    '</div><h2>'+(online?'Открываем каталог':'Загрузка песен')+'</h2><progress id="load" max="100" value="0"></progress>'+
     '<p id="count" aria-live="polite">Готовим подборку…</p>'+button('abort','Отмена','soft')+'</section>',brand)
   try {
-    const next=await Library.load(file,(n,total)=>{
+    const next=online ? await Library.online(access,signal) : await Library.load(file,(n,total)=>{
       $('load').value=n/total*100
       $('count').textContent='Готово песен · '+Math.floor(n/2)+' из '+total/2
     },{key:access,signal})
-    if (file) access=''
-    if (next.id!==pack?.id || !file) { state=null; save() }
-    pack=next
-    home()
+    if (!online) cached=next
+    selectPack(next)
   } catch (e) {
     if (!file && e.name==='NotAllowedError') access=''
     home()
@@ -142,8 +158,8 @@ async function prepare(file=null) {
     const reason=e.name==='QuotaExceededError'?'Недостаточно места на устройстве.':
       ['Error','NotAllowedError'].includes(e.name)?e.message:file?'Не удалось прочитать архив. Выберите исходный ZIP игры.':
       'Библиотека недоступна. Проверьте подключение к сети.'
-    const fallback=!file && pack
-    dialog('Загрузка не удалась','<p>'+esc(reason)+'</p>'+(pack?'<p>Прежний комплект сохранён.</p>':''),
+    const fallback=!file && cached
+    dialog('Загрузка не удалась','<p>'+esc(reason)+'</p>'+(cached?'<p>Прежний комплект сохранён.</p>':''),
       fallback?'cached':'',fallback?'Играть без сети':'')
   } finally { loading=null; $('file').value='' }
 }
@@ -152,8 +168,8 @@ function setup(count) {
   const fields=teams.slice(0,count).map((name,i)=>'<label><i class="dot c'+i+'"></i>Команда '+(i+1)+
     '<input maxlength="18" autocomplete="off" value="'+esc(name)+'" data-index="'+i+'"></label>').join('')
   show('setup','<section class="center form"><div class="split"><h2>Команды</h2><div class="sizes">'+options+
-    '</div></div><div class="fields">'+fields+'</div>'+button('begin','Начать игру '+icon('next'),'primary big')+
-    '</section>',tool('home','back','Вернуться')+labelRole(role),tool('help','help','Правила'))
+    '</div></div><div class="fields">'+fields+'</div>'+button('begin','Создать игру '+icon('next'),'primary big')+
+    '</section>',tool('home','back','Вернуться')+labelRole(role)+' · '+Math.min(57,pack.tracks.length)+' из '+pack.tracks.length,tool('help','help','Правила'))
 }
 stage.oninput=e=>{
   if (e.target.matches('[data-index]')) teams[Number(e.target.dataset.index)]=e.target.value
@@ -185,7 +201,7 @@ function board() {
    state.results.length+' / '+state.order.length+'</span></div>',header(levelName(round())),undoBtn()+tool('help','help','Правила'))
 }
 function cardHead() {
-  return '<div class="eyebrow">'+esc(track().category)+' · '+Game.price(state.current)+' очков</div>'
+  return '<div class="eyebrow">'+esc(round()===2?levelName(2):track().category)+' · '+Game.price(state.current)+' очков</div>'
 }
 function breakdown() {
   const final=state.screen==='finish'
@@ -307,7 +323,7 @@ async function playHint(step,from=0) {
     phase='paused'
     offset=0
     question()
-    notice('Не удалось включить подсказку. Нажмите «Продолжить».')
+    notice(pack.stream?'Проверьте интернет и нажмите «Продолжить».':'Не удалось включить подсказку. Нажмите «Продолжить».')
   }
 }
 function pauseQuestion() {
@@ -329,9 +345,9 @@ function reveal() {
 }
 function renderAnswer() {
   const t=track()
-  const label=phase==='song'?'Пауза':phase==='songPause'?'Продолжить':'Слушать целиком'
+  const label=phase==='song'?'Пауза':phase==='songPause'?'Продолжить':'Слушать запись'
   const buttons=state.teams.map((n,i)=>button('award:'+i,'<i class="dot c'+i+'"></i>'+esc(n),'award')).join('')
-  const song=fullReady ? button('song',icon(phase==='song'?'pause':'play')+label,'primary')+
+  const song=pack.stream && phase==='idle' && !fullReady ? button('song','Слушать запись','primary') : fullReady ? button('song',icon(phase==='song'?'pause':'play')+label,'primary')+
     tool('silence','stop','Остановить песню') : phase==='failed'?button('reload','Повторить загрузку','soft'):'<span>Открываем запись…</span>'
   show('answer','<section class="center answer">'+cardHead()+'<div><h2>'+esc(t.title)+'</h2><p>'+esc(t.artist)+'</p></div>'+
     '<div class="song">'+song+'<span id="time"></span></div>'+
@@ -344,15 +360,17 @@ function renderAnswer() {
   }
   animate()
 }
-async function answer() {
+async function answer(play=false) {
   resetSound()
+  if (pack.stream && !play) return renderAnswer()
+  phase='loading'
   const session=audioSession
   renderAnswer()
   const failure=()=>{
     if (session!==audioSession) return
     fullReady=false; phase='failed'
     renderAnswer()
-    notice('Песня недоступна. Проверьте комплект.')
+    notice(pack.stream?'Проверьте интернет и повторите загрузку.':'Песня недоступна. Проверьте комплект.')
   }
   try {
     await Deck.prepareSong(pack,track(),()=>{
@@ -360,6 +378,8 @@ async function answer() {
     },failure,()=>{ if (view==='answer') animate() })
     if (session===audioSession && phase!=='failed') {
       fullReady=true
+      phase='idle'
+      if (play && !document.hidden) return songToggle()
       renderAnswer()
     }
   } catch {failure()}
@@ -395,6 +415,7 @@ function resume() {
 function suspend() {
   if (view==='question') pauseQuestion()
   if (view==='answer' && phase==='song') songToggle()
+  if (view==='answer' && phase==='loading' && pack.stream) answer()
 }
 document.addEventListener('visibilitychange',()=>{if (document.hidden) suspend()})
 window.addEventListener('pagehide',suspend)
@@ -409,25 +430,26 @@ function dispatch(action,value) {
     case 'help': rules(); break
     case 'test': Deck.check().then(()=>notice('Проверьте, откуда звучит сигнал.')).catch(()=>notice('Звук недоступен.'));break
     case 'file': importFile(); break
-    case 'connect': connect(); break
+    case 'choices': selectPack(null); break
+    case 'online': choose(true); break
+    case 'offline': choose(false); break
     case 'authorize': {
-      const value=$('access').value.trim()
+      const enteredKey=$('access').value.trim()
       $('access').value=''
-      if (!validKey(value)) { notice('Проверьте ключ библиотеки.'); break }
-      access=value
-      prepare()
+      if (!validKey(enteredKey)) { notice('Проверьте ключ библиотеки.'); break }
+      access=enteredKey
+      prepare(null,value==='online')
       break
     }
     case 'abort': loading?.abort(); break
-    case 'refresh': prepare(); break
-    case 'cached': access=''; state=null; save(); home(); break
+    case 'refresh': access?prepare():connect(); break
+    case 'cached': selectPack(cached); break
     case 'replace': dialog('Сменить комплект?', '<p>Выберите новый архив. При загрузке другого комплекта текущая партия сбросится.</p>','file','Выбрать ZIP'); break
     case 'exit': suspend(); dialog('Выйти в меню?', sessionSaved?'<p>Игра сохранится на этом устройстве.</p>':'<p>Не удалось сохранить партию. Продолжить можно только в этой вкладке. Не закрывайте её.</p>','home','Выйти');break
     case 'home': home(); break
     case 'new': dialog('Начать заново?', '<p>Счёт и сыгранные карточки сбросятся. Песни останутся.</p>','clear','Сбросить');break
     case 'clear':
-      if (access) prepare()
-      else { state=null; save(); home() }
+      state=null; save(); home()
       break
     case 'resume': resume();break
     case 'mode':
@@ -453,9 +475,9 @@ function dispatch(action,value) {
     case 'continue': if (phase==='thinkPause') think(remaining); else playHint(state.step,offset);break
     case 'stop': resetSound();question();break
     case 'reveal': reveal();break
-    case 'song': songToggle();break
+    case 'song': fullReady?songToggle():answer(true);break
     case 'silence': songAttempt++;Deck.stop();phase='idle';renderAnswer();break
-    case 'reload': answer();break
+    case 'reload': answer(!!pack.stream);break
     case 'award':
       if (!Game.award(state,Number(value))) return
       resetSound(); save(); resume();break
@@ -475,7 +497,7 @@ document.addEventListener('click',e=>{
       Math.hypot(e.clientX-lastTap.x,e.clientY-lastTap.y)<24 && lastTap.view!==view) return
   lastTap={at:clock(),x:e.clientX,y:e.clientY,view}
   if (modal.open) {
-    if ($('access') && b.dataset.do!=='authorize') $('access').value=''
+    if ($('access') && !b.dataset.do.startsWith('authorize:')) $('access').value=''
     modal.close()
   }
   dispatch(...b.dataset.do.split(':'))
@@ -487,22 +509,17 @@ async function boot() {
     }).catch(()=>notice('Сохранить игру офлайн не удалось. Проверьте сеть.'))
   }
   try {
-    pack=await Library.init()
-    if (pack) {
-      try { state=Game.restore(pack,localStorage.getItem(saveKey)) }
-      catch { sessionSaved=false; $('save-warning').hidden=false }
-    }
-    if (access && !state) await prepare()
-    else home()
+    cached=await Library.init()
   } catch {
-    show('error','<section class="center"><h2>Нет доступа к памяти</h2><p>Откройте игру в обычной вкладке браузера и разрешите хранение данных сайта.</p></section>',brand)
+    notice('Нет доступа к памяти. Офлайн-режим недоступен.')
   }
+  selectPack(location.protocol==='file:'?cached:null)
 }
 modal.addEventListener('cancel',()=>{ if ($('access')) $('access').value='' })
 window.addEventListener('hashchange',()=>{
   const key=invitation()
   if (!key || loading) return
   access=key
-  if (view==='home' && !state && !modal.open) prepare()
+  if (view==='home' && !state && !modal.open) selectPack(null)
 })
 boot()
