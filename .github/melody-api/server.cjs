@@ -15,9 +15,11 @@ function pool(packs) {
   const groups=Array.from({length:11},()=>[])
   const seen=new Set()
   for (const tracks of packs) {
-    if (tracks.length!==57) throw Error('Incomplete pack')
+    if (tracks.length<57) throw Error('Incomplete pack')
     tracks.forEach((track,i)=>{
-      const group=groups[Math.min(10,Math.floor(i/5))]
+      const group=i<57 ? groups[Math.min(10,Math.floor(i/5))] :
+        groups.find(g=>g[0].category===track.category)
+      if (!group) throw Error('Unknown category')
       if (group.length && group[0].category!==track.category) throw Error('Category mismatch')
       const identity=normalize(track.artist)+'/'+normalize(track.title)
       for (const key of [identity,track.full.sha256,track.hints.sha256]) {
@@ -56,10 +58,12 @@ async function load(directory) {
     }
     packs.push(pack.tracks)
   }
-  return {groups:pool(packs),media}
+  const tracks=packs.flat().map((t,i)=>({...t,id:i+1,price:price(i)}))
+  if (tracks.length>256) throw Error('Library too large')
+  return {groups:pool(packs),tracks,media}
 }
 
-function createServer({groups,media},expected) {
+function createServer({groups,tracks,media},expected) {
   if (!/^[0-9a-f]{64}$/.test(expected)) throw Error('Invalid access configuration')
   const fingerprint=Buffer.from(expected,'hex')
   return http.createServer((req,res)=>{
@@ -78,8 +82,8 @@ function createServer({groups,media},expected) {
     if (req.method!=='GET') return stop(405)
     const key=/^Bearer ([A-Za-z0-9_-]{43})$/.exec(req.headers.authorization||'')?.[1]
     if (!key || !timingSafeEqual(createHash('sha256').update(key).digest(),fingerprint)) return stop(401)
-    if (req.url===base+'deal') {
-      const json=JSON.stringify({version:1,tracks:deal(groups)})
+    if (req.url===base+'deal' || req.url===base+'library') {
+      const json=JSON.stringify({version:1,tracks:req.url===base+'library'?tracks:deal(groups)})
       res.writeHead(200,{'Content-Type':'application/json','Content-Length':Buffer.byteLength(json)})
       return res.end(json)
     }

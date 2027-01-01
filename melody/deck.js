@@ -29,7 +29,9 @@ const Deck = (() => {
     tone.onended=()=>{ if(testTone===tone) testTone=null }
   }
 
+  let pending
   function stop() {
+    pending?.abort()
     token++
     testTone?.stop()
     if (source) {
@@ -59,7 +61,9 @@ const Deck = (() => {
     const key = token
     await wake()
     if (bufferKey!==track.id) {
-      const bytes=await Library.read(pack,track,'hints')
+      if (key!==token) return
+      pending=new AbortController()
+      const bytes=await Library.read(pack,track,'hints',pending.signal)
       if (key!==token) return
       const decoded=await ctx.decodeAudioData(bytes)
       if (key!==token) return
@@ -90,7 +94,8 @@ const Deck = (() => {
   async function prepareSong(pack,track,onEnd,onError,onMetadata) {
     clear()
     const key=token
-    const data=await Library.read(pack,track,'full')
+    pending=new AbortController()
+    const data=await Library.read(pack,track,'full',pending.signal)
     if (key!==token) return
     url=URL.createObjectURL(new Blob([data],{type:'audio/mpeg'}))
     song.onended=onEnd

@@ -21,8 +21,8 @@ test('team names are distinct and required',()=>{
 })
 test('each deck is a stable permutation inside the categories and final',()=>{
   const host=game(),p=game('player')
-  assert.deepEqual(host.order,pack.tracks.map(t=>t.id))
-  assert.notDeepEqual(host.order,p.order)
+  assert.notDeepEqual(host.order,pack.tracks.map(t=>t.id))
+  assert.deepEqual(save(host),host)
   assert.equal(new Set(p.order).size,57)
   for (const [slot,id] of p.order.entries()) assert.equal(pack.tracks[slot].category,pack.tracks[id-1].category)
   assert.deepEqual(save(p),p)
@@ -89,4 +89,47 @@ test('offline resources are present, private archives and media excluded',()=>{
     assert(assets.includes(f),f)
     assert(fs.statSync(path.join(dir,f)).size<250000,f)
   }
+})
+
+for (const role of ['host','player']) test(role+' deals from the full offline library',()=>{
+  const lib={...pack,tracks:Array.from({length:171},(_,i)=>({...pack.tracks[i%57],id:i+1}))}
+  const first=g.start(lib,role,['A','B'],()=>0)
+  const second=g.start(lib,role,['A','B'],()=>.99)
+  assert.equal(first.order.length,57)
+  assert.equal(new Set(first.order).size,57)
+  assert(first.order.some(id=>id>57))
+  assert.notDeepEqual(first.order,second.order)
+  assert.deepEqual(g.restore(lib,JSON.stringify(first)),first)
+  first.order[0]=171
+  assert.equal(g.restore(lib,JSON.stringify(first)),null)
+})
+
+test('hiding a tab cancels pending online playback even after return',async ()=>{
+  const vm=require('node:vm')
+  const code=fs.readFileSync(path.join(__dirname,'../melody/app.js'),'utf8')
+  let finish,plays=0
+  const element={addEventListener(){}}
+  const context=vm.createContext({
+    location:{hash:''},window:element,
+    document:{getElementById:()=>element,addEventListener(){},hidden:false},
+    clearTimeout,cancelAnimationFrame(){},
+    Deck:{clear(){},prepareSong:()=>new Promise(resolve=>{finish=resolve}),play(){plays++}}
+  })
+  vm.runInContext(code.replace(/boot\(\)\s*$/, '')+`
+    renderAnswer=()=>{}
+    pack={stream:true,tracks:[{id:1}]}
+    state={current:0,order:[1]}
+    view='answer'
+  `,context)
+  const pending=context.answer(true)
+  context.document.hidden=true
+  context.suspend()
+  context.document.hidden=false
+  finish()
+  await pending
+  assert.equal(plays,0)
+  const retry=context.answer(true)
+  finish()
+  await retry
+  assert.equal(plays,1)
 })

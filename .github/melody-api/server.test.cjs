@@ -33,13 +33,13 @@ test('reject incomplete, duplicate and mislabelled packs',()=>{
 test('gate protects both catalog and media, including known addresses',async t=>{
   const key=randomBytes(32).toString('base64url')
   const hash=createHash('sha256').update(key).digest('hex')
-  const server=createServer({groups:pool([batch(0)]),media:new Map([['test',new Blob(['test'])]])},hash)
+  const server=createServer({tracks:batch(0),groups:pool([batch(0)]),media:new Map([['test',new Blob(['test'])]])},hash)
   await new Promise(ok=>server.listen(0,'127.0.0.1',ok))
   t.after(()=>server.close())
   const base='http://127.0.0.1:'+server.address().port+'/melody/v1/'
   const origin='https://mrsmith113.github.io'
   const headers={origin,authorization:'Bearer '+key}
-  for(const name of ['deal','media/test']) {
+  for(const name of ['deal','library','media/test']) {
     const url=base+name
     assert.equal((await fetch(url,{headers:{origin}})).status,401,'anonymous access')
     assert.equal((await fetch(url,{headers:{origin,authorization:'Bearer '+'X'.repeat(43)}})).status,401)
@@ -50,7 +50,7 @@ test('gate protects both catalog and media, including known addresses',async t=>
     assert.equal(res.status,200)
     assert.equal(res.headers.get('access-control-allow-origin'),origin)
     assert.match(res.headers.get('cache-control'),/no-store/)
-    if(name==='deal') assert.equal((await res.json()).tracks.length,57)
+    if(name!=='media/test') assert.equal((await res.json()).tracks.length,57)
     else assert.equal(await res.text(),'test')
   }
   assert.equal((await fetch(base+'media/not-in-library',{headers})).status,404)

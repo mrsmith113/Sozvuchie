@@ -1,6 +1,6 @@
 const root=new URL('./',self.location.href)
 const prefix='melody-cassette:'+root.pathname+':'
-const cacheName=prefix+'3'
+const cacheName=prefix+'5'
 const files=['./','index.html','app.js','game.js','library.js','deck.js','style.css','cassette.svg',
  'app.webmanifest','icon.svg','icon-192.png','icon-512.png',
  'fonts/golos-text-cyrillic-wght-normal.woff2','fonts/golos-text-latin-wght-normal.woff2',

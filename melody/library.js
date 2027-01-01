@@ -12,7 +12,7 @@ const Library = (() => {
 
   async function inspect(file) {
     if (!globalThis.crypto?.subtle) throw Error('Откройте игру по защищённой ссылке HTTPS.')
-    if (!file || file.size < 128 || file.size > 600*MB) throw invalid()
+    if (!file || file.size < 128 || file.size > 1536*MB) throw invalid()
     const read = async (pos,n) => {
       if (pos<0 || n<0 || pos+n>file.size) throw invalid()
       return new DataView(await file.slice(pos,pos+n).arrayBuffer())
@@ -23,8 +23,8 @@ const Library = (() => {
     const offset = end.getUint32(16,true)
     const length = end.getUint32(12,true)
     if (end.getUint32(0,true)!==0x06054b50 || end.getUint16(20,true)!==64 ||
-        ![7,115].includes(count) || end.getUint16(8,true)!==count ||
-        length>16384 || offset+length!==file.size-86) throw invalid()
+        count>513 || end.getUint16(8,true)!==count ||
+        length>32768 || offset+length!==file.size-86) throw invalid()
     const directory=await read(offset,length)
     let p=0, next=0
     async function member(name,maxSize) {
@@ -47,7 +47,7 @@ const Library = (() => {
       if (next>offset) throw invalid()
       return file.slice(from,next,'audio/mpeg')
     }
-    const catalog=await (await member('catalog.json',65536)).arrayBuffer()
+    const catalog=await (await member('catalog.json',131072)).arrayBuffer()
     const id=await digest(catalog)
     if (id!==decoder.decode(end.buffer.slice(22))) throw invalid()
     const result=await catalogOf(catalog,count,member,id)
@@ -57,15 +57,21 @@ const Library = (() => {
 
   async function catalogOf(catalog,count,member,id) {
     const {version,tracks}=JSON.parse(decoder.decode(catalog))
-    if (version!==1 || !Array.isArray(tracks) || tracks.length*2+1!==count) throw invalid()
+    if (version!==1 || !Array.isArray(tracks) ||
+        (member && tracks.length*2+1!==count) ||
+        (count!==7 && (tracks.length<57 || tracks.length>256))) throw invalid()
     const files=[]
+    // The first 57 slots define the board. Extra songs join an existing category.
+    const categories=new Set(tracks.slice(0,57).map(t=>t.category))
+    if (categories.size!==(count===7?1:11)) throw invalid()
     const originals=new Set()
     for (const [i,t] of tracks.entries()) {
       const expected=count===7 ? [1,2,6][i] : i+1
       if (t.id!==expected || t.seconds!==15 || t.price!==rules.price(i) ||
           !Number.isFinite(t.gain) || t.gain<=0 || t.gain>1 ||
           [t.title,t.artist,t.category].some(v=>typeof v!=='string'||!v.trim()||v.length>120) ||
-          t.category!==tracks[i>=50?50:i-i%5].category || originals.has(t.full.sha256)) {
+          (i<57 && t.category!==tracks[i>=50?50:i-i%5].category) ||
+          !categories.has(t.category) || originals.has(t.full.sha256)) {
         throw Error('Проверьте данные карточки № '+expected+'.')
       }
       originals.add(t.full.sha256)
@@ -150,9 +156,20 @@ const Library = (() => {
     return bytes
   }
 
+  async function online(key,signal) {
+    const {pack}=await catalogOf(await fetchPart(key,'library',signal,131072))
+    // Only the in-memory reader holds the key. Never stage online audio.
+    pack.stream=async (info,signal)=>{
+      const data=await fetchPart(key,'media/'+info.sha256,signal,info.size)
+      if (data.byteLength!==info.size || await digest(data)!==info.sha256) throw invalid()
+      return data
+    }
+    return pack
+  }
+
   async function stage(file,progress,{key,signal}) {
     const remote=(path,size)=>fetchPart(key,path,signal,size)
-    const {pack,files}=file ? await inspect(file) : await catalogOf(await remote('deal',65536),115)
+    const {pack,files}=file ? await inspect(file) : await catalogOf(await remote('library',131072))
     const previous=entries(await recover())
     const next=entries(pack)
     const storage=await navigator.storage?.estimate?.().catch(()=>null)
@@ -194,12 +211,13 @@ const Library = (() => {
     return exclusive(()=>stage(file,progress,options))
   }
 
-  async function read(pack,t,kind) {
+  async function read(pack,t,kind,signal) {
+    if (pack.stream) return pack.stream(t[kind],signal)
     const data=await get(stored(pack,t,kind))
     if (!data) throw Error('Файл недоступен. Повторите загрузку.')
     return data
   }
-  return {init,load,read,inspect,digest}
+  return {init,online,load,read,inspect,digest}
 })()
 
 if (typeof module!=='undefined') module.exports=Library
